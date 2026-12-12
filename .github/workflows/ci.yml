@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  examples:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo fmt --check
+      - name: Check out the private dependency
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Lfu001/vitreon
+          ref: 32b33eac6c440839e612922ef4ffce983752422d
+          path: vitreon-source
+          fetch-depth: 0
+          token: ${{ secrets.VITREON_READ_TOKEN }}
+          persist-credentials: false
+      - name: Fetch the locked dependencies using the local Git mirror
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: url.file://${{ github.workspace }}/vitreon-source.insteadOf
+          GIT_CONFIG_VALUE_0: ssh://git@github.com/Lfu001/vitreon.git
+        run: cargo fetch --locked
+      - run: cargo clippy --frozen --all-targets -- -D warnings
+      - run: cargo test --frozen
