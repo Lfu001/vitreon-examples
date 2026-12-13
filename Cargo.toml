@@ -8,3 +8,7 @@ publish = false
 futures = { version = "0.3", default-features = false, features = ["executor"] }
 tempfile = "3"
 vitreon = { git = "ssh://git@github.com/Lfu001/vitreon.git", rev = "32b33eac6c440839e612922ef4ffce983752422d" }
+iced = { version = "0.14", default-features = false, features = ["tiny-skia", "crisp", "thread-pool", "x11", "wayland"] }
+
+[dev-dependencies]
+iced_test = "0.14"
