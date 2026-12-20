@@ -12,18 +12,23 @@ use iced::{
     window,
 };
 use store::{Change, Entry, Store};
-use vitreon::Target;
+use vitreon::{StorageMode, Target};
 
 fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     const NAME: &str = "vitreon-tasks";
     let args = std::env::args().skip(1).collect::<Vec<_>>();
-    let (target, location) = match args.as_slice() {
-        [] => (Target::global(NAME)?, "Global"),
-        [arg] if arg == "--project" => (Target::project(NAME)?, "Project"),
-        [arg] if arg == "--temporary" => (Target::temporary(), "Temporary"),
-        _ => return Err("Usage: tasks [--project | --temporary]".into()),
-    };
+    match args.as_slice() {
+        [] => run(Target::global(NAME)?, "Global"),
+        [arg] if arg == "--project" => run(Target::project(NAME)?, "Project"),
+        [arg] if arg == "--temporary" => run(Target::temporary(), "Temporary"),
+        _ => Err("Usage: tasks [--project | --temporary]".into()),
+    }
+}
 
+fn run<M: StorageMode>(
+    target: Target<M>,
+    location: &'static str,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let store = block_on(Store::open(&target))?;
     let entries = block_on(store.load())?;
     iced::application(
@@ -37,7 +42,7 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         App::view,
     )
     .title("Vitreon Tasks")
-    .theme(|_: &App| theme())
+    .theme(|_: &App<M>| theme())
     .window(window::Settings {
         size: Size::new(720., 630.),
         min_size: Some(Size::new(480., 410.)),
@@ -90,8 +95,8 @@ enum Action {
     Confirm(i64),
 }
 
-struct App {
-    store: Store,
+struct App<M: StorageMode> {
+    store: Store<M>,
     entries: Vec<Entry>,
     location: &'static str,
     draft: String,
@@ -102,8 +107,8 @@ struct App {
     error: Option<String>,
 }
 
-impl App {
-    fn new(store: Store, entries: Vec<Entry>, location: &'static str) -> Self {
+impl<M: StorageMode> App<M> {
+    fn new(store: Store<M>, entries: Vec<Entry>, location: &'static str) -> Self {
         Self {
             store,
             entries,

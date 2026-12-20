@@ -1,7 +1,9 @@
 use std::error::Error;
 
 use futures::executor::block_on;
-use vitreon::{Database, ParamLayout, Params, Pipeline, PipelineDescriptor, Schema, Table, Target};
+use vitreon::{
+    Database, ParamLayout, Params, Pipeline, PipelineDescriptor, Schema, Table, Target, commands,
+};
 
 #[derive(Table, Params)]
 struct Stock {
@@ -33,22 +35,24 @@ fn main() -> Result<(), Box<dyn Error>> {
         let add = db.prepare(&insert).await?;
         let find = db.prepare(&lookup).await?;
 
-        let mut tx = db.begin().await?;
-        let mut commands = tx.encoder();
-        let write = commands.write(add.bind(Stock {
-            sku: 42,
-            available: 3,
-        })?)?;
-        let read = commands.read(find.bind(())?)?;
-        tx.submit(commands.finish()).await?;
-
-        let mut rows = tx.readback(read).await?;
-        let available = rows.try_next().await?.expect("the inserted row");
-        assert_eq!(rows.try_next().await?, None);
-        drop(rows);
-
-        let committed = tx.commit().await?;
-        let inserted = committed.output(write)?;
+        let committed = db
+            .transaction(async |tx| {
+                let commands = commands! {
+                    insert: write(add.bind(Stock { sku: 42, available: 3 })?),
+                    stock: read(find.bind(())?),
+                };
+                let tickets = tx.submit(commands).await?;
+                let available = {
+                    let mut rows = tx.readback(tickets.reads.stock).await?;
+                    let available = rows.try_next().await?.expect("the inserted row");
+                    assert_eq!(rows.try_next().await?, None);
+                    available
+                };
+                Ok::<_, Box<dyn Error>>(tickets.writes.return_with_value(available))
+            })
+            .await?;
+        let inserted = committed.outputs.into_named().insert;
+        let available = committed.value;
         assert_eq!((inserted, available), (1, 3));
         println!("Inserted {inserted} row. SKU 42 has {available} units.");
         Ok(())

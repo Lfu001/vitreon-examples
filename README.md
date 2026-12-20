@@ -1,6 +1,6 @@
 # Vitreon examples
 
-Build an Iced desktop task list and explore four focused Rust programs with [Vitreon at 32b33ea](https://github.com/Lfu001/vitreon/tree/32b33eac6c440839e612922ef4ffce983752422d).
+Build an Iced desktop task list and explore four focused Rust programs with [Vitreon at 0547e1d](https://github.com/Lfu001/vitreon/tree/0547e1d175617075fc04c277c9f3244d42efcc06).
 
 ## Set up
 
@@ -26,7 +26,7 @@ Each launch uses one list. Use a supported local filesystem for persistent data.
 | `-- --project` | This checkout's own list. Run from the directory containing [vitreon.toml](vitreon.toml). Keep the generated `.vitreon/` locator local. |
 | `-- --temporary` | A fresh in-memory list discarded on exit |
 
-Follow [the Iced update loop](src/bin/tasks/main.rs) from a button press to a background save. [The store](src/bin/tasks/store.rs) opens the selected target, creates it only when missing, submits a typed write and checks the committed row count. It reloads the list in descending ID order for the UI. This small-list example keeps all rows in memory and serializes writes. If a save reports an error, reopen the same persistent list and check the result before trying again.
+Follow [the Iced update loop](src/bin/tasks/main.rs) from a button press to a background save. [The store](src/bin/tasks/store.rs) opens the selected target, creates it only when missing, submits a typed write and checks the committed row count. The storage mode travels from `Target<M>` to `Database<List, ReadWrite, M>`. The write helper requires `OperationFor<List, P, I>` so Rust can check each operation against the schema and its parameters. The app reloads the list in descending ID order for the UI. This small-list example keeps all rows in memory and serializes writes. If a save reports an error, reopen the same persistent list and check the result before trying again.
 
 ## Explore specific operations
 
@@ -34,7 +34,7 @@ These four command-line programs each start with fresh data.
 
 ### Insert a row and read it back
 
-[Minimal](src/bin/minimal.rs) records a write followed by a lookup in a single command buffer. The read sees the new quantity. The write count becomes available after commit.
+[Minimal](src/bin/minimal.rs) uses `commands!` to name an insert and a lookup inside `Database::transaction`. The lookup sees the new quantity. After commit, `committed.value` holds that quantity and `committed.outputs.into_named().insert` holds the inserted row count.
 
 ```sh
 cargo run --locked --bin minimal

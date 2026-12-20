@@ -2,8 +2,8 @@ use std::{error::Error, sync::OnceLock};
 
 use futures::executor::block_on;
 use vitreon::{
-    Database, Migration, ParamLayout, Params, Pipeline, PipelineDescriptor, Schema, SchemaHistory,
-    Table, Target, Uuid,
+    Commands, Database, Migration, ParamLayout, Params, Pipeline, PipelineDescriptor, Schema,
+    SchemaHistory, Table, Target, Uuid,
 };
 
 #[derive(Table, Params)]
@@ -67,14 +67,17 @@ fn main() -> Result<(), Box<dyn Error>> {
                 params: StockV1::layout(),
             }))
             .await?;
-        let mut tx = db.begin().await?;
-        let mut commands = tx.encoder();
-        let write = commands.write(insert.bind(StockV1 {
-            sku: 42,
-            available: 3,
-        })?)?;
-        tx.submit(commands.finish()).await?;
-        assert_eq!(tx.commit().await?.output(write)?, 1);
+        let inserted = db
+            .transaction(async |tx| {
+                let item = insert.bind(StockV1 {
+                    sku: 42,
+                    available: 3,
+                })?;
+                let tickets = tx.submit(Commands::write(item)).await?;
+                Ok::<_, Box<dyn Error>>(tickets.writes.finish())
+            })
+            .await?;
+        assert_eq!(inserted.outputs, 1);
         drop(insert);
         drop(db);
 
@@ -88,15 +91,19 @@ fn main() -> Result<(), Box<dyn Error>> {
                 params: ParamLayout::<()>::new(),
             }))
             .await?;
-        let mut tx = db.begin().await?;
-        let mut commands = tx.encoder();
-        let read = commands.read(lookup.bind(())?)?;
-        tx.submit(commands.finish()).await?;
-        let mut rows = tx.readback(read).await?;
-        let on_hand = rows.try_next().await?.expect("the original SKU");
-        assert_eq!(rows.try_next().await?, None);
-        drop(rows);
-        tx.commit().await?;
+        let on_hand = db
+            .transaction(async |tx| {
+                let tickets = tx.submit(Commands::read(lookup.bind(())?)).await?;
+                let value = {
+                    let mut rows = tx.readback(tickets.reads).await?;
+                    let value = rows.try_next().await?.expect("the original SKU");
+                    assert_eq!(rows.try_next().await?, None);
+                    value
+                };
+                Ok::<_, Box<dyn Error>>(tx.complete(value))
+            })
+            .await?
+            .value;
         println!("Migrated SKU 42. Units on hand: {on_hand}.");
         Ok(())
     })

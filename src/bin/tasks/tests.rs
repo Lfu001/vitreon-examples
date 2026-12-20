@@ -3,7 +3,7 @@ use futures::StreamExt;
 use iced_test::{runtime, simulator};
 use std::{env, fs, process::Command};
 
-fn send(app: &mut App, message: Message) {
+fn send(app: &mut App<vitreon::TemporaryStorage>, message: Message) {
     if let Some(mut stream) = runtime::task::into_stream(app.update(message)) {
         while let Some(action) = block_on(stream.next()) {
             if let runtime::Action::Output(result) = action {
@@ -15,7 +15,7 @@ fn send(app: &mut App, message: Message) {
     assert!(!app.saving);
 }
 
-fn click(app: &mut App, label: &str) {
+fn click(app: &mut App<vitreon::TemporaryStorage>, label: &str) {
     let mut ui = simulator(app.view());
     ui.click(label).unwrap();
     let message = ui.into_messages().next().expect("button was enabled");

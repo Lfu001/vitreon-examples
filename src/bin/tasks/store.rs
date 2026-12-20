@@ -3,8 +3,8 @@
 use std::error::Error;
 use vitreon::table::TableOperations;
 use vitreon::{
-    Database, OpenError, ParamLayout, Params, Pipeline, PipelineDescriptor, Schema, Table, Target,
-    WriteOperation,
+    Commands, Database, OpenError, OperationFor, ParamLayout, Params, Pipeline, PipelineDescriptor,
+    ReadWrite, Schema, StorageMode, Table, Target, WriteOperation,
 };
 
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
@@ -24,7 +24,7 @@ struct List {
 }
 
 #[derive(Clone)]
-pub struct Store(Database<List>);
+pub struct Store<M: StorageMode>(Database<List, ReadWrite, M>);
 
 pub enum Change {
     Add(Entry),
@@ -33,8 +33,8 @@ pub enum Change {
     Delete(i64),
 }
 
-impl Store {
-    pub async fn open(target: &Target) -> Result<Self> {
+impl<M: StorageMode> Store<M> {
+    pub async fn open(target: &Target<M>) -> Result<Self> {
         let db = match Database::open(target).await {
             Ok(db) => db,
             Err(OpenError::NotFound) => Database::create(target).await?,
@@ -75,7 +75,7 @@ impl Store {
         self.load().await
     }
 
-    async fn write<P: Params, O: WriteOperation<Output = u64>>(
+    async fn write<P: Params, O: WriteOperation<Output = u64> + OperationFor<List, P, I>, I>(
         &self,
         operation: O,
         params: P,
@@ -87,11 +87,14 @@ impl Store {
                 params: ParamLayout::new(),
             }))
             .await?;
-        let mut tx = self.0.begin().await?;
-        let mut commands = tx.encoder();
-        let ticket = commands.write(prepared.bind(params)?)?;
-        tx.submit(commands.finish()).await?;
-        if tx.commit().await?.output(ticket)? != 1 {
+        let committed = self
+            .0
+            .transaction(async |tx| {
+                let tickets = tx.submit(Commands::write(prepared.bind(params)?)).await?;
+                Ok::<_, Box<dyn Error + Send + Sync>>(tickets.writes.finish())
+            })
+            .await?;
+        if committed.outputs != 1 {
             return Err("The task no longer exists.".into());
         }
         Ok(())
@@ -106,17 +109,20 @@ impl Store {
                 params: ParamLayout::<()>::new(),
             }))
             .await?;
-        let mut tx = self.0.begin().await?;
-        let mut commands = tx.encoder();
-        let read = commands.read(list.bind(())?)?;
-        tx.submit(commands.finish()).await?;
-        let mut rows = tx.readback(read).await?;
-        let mut entries = Vec::new();
-        while let Some((id, title, done)) = rows.try_next().await? {
-            entries.push(Entry { id, title, done });
-        }
-        drop(rows);
-        tx.commit().await?;
-        Ok(entries)
+        let committed = self
+            .0
+            .transaction(async |tx| {
+                let tickets = tx.submit(Commands::read(list.bind(())?)).await?;
+                let mut entries = Vec::new();
+                {
+                    let mut rows = tx.readback(tickets.reads).await?;
+                    while let Some((id, title, done)) = rows.try_next().await? {
+                        entries.push(Entry { id, title, done });
+                    }
+                }
+                Ok::<_, Box<dyn Error + Send + Sync>>(tx.complete(entries))
+            })
+            .await?;
+        Ok(committed.value)
     }
 }

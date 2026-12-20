@@ -2,7 +2,7 @@ use std::{error::Error, num::NonZeroUsize};
 
 use futures::executor::block_on;
 use vitreon::{
-    Admin, BackupOptions, Batch, Database, ParamLayout, Pipeline, PipelineDescriptor,
+    Admin, BackupOptions, Batch, Commands, Database, ParamLayout, Pipeline, PipelineDescriptor,
     RequestStatus, Schema, StreamOptions, Table, Target,
 };
 
@@ -34,12 +34,14 @@ fn main() -> Result<(), Box<dyn Error>> {
             }))
             .await?;
         let items = Batch::try_from_iter((1..=3).map(|id| Item { id }), 3)?;
-        let mut tx = db.begin().await?;
-        let request = tx.request_id().expect("persistent writer");
-        let mut commands = tx.encoder();
-        let write = commands.write(insert.bind(items)?)?;
-        tx.submit(commands.finish()).await?;
-        assert_eq!(tx.commit().await?.output(write)?, 3);
+        let committed = db
+            .transaction(async |tx| {
+                let tickets = tx.submit(Commands::write(insert.bind(items)?)).await?;
+                Ok::<_, Box<dyn Error>>(tickets.writes.return_with_value(tx.request_id()))
+            })
+            .await?;
+        assert_eq!(committed.outputs, 3);
+        let request = committed.value;
         drop(db);
 
         let db = Database::<Shop>::open_read_only(&source).await?;
@@ -56,17 +58,20 @@ fn main() -> Result<(), Box<dyn Error>> {
                 params: ParamLayout::<()>::new(),
             }))
             .await?;
-        let mut tx = copy.begin().await?;
-        let mut commands = tx.encoder();
         let options = StreamOptions::new(NonZeroUsize::new(2).unwrap(), 3);
-        let read = commands.read_batched(list.bind(())?, options)?;
-        tx.submit_batched(commands.finish()).await?;
-        let mut rows = tx.readback_batched(read).await?;
-        assert_eq!(rows.try_next_batch().await?, Some(vec![1, 2]));
-        assert_eq!(rows.try_next_batch().await?, Some(vec![3]));
-        assert_eq!(rows.try_next_batch().await?, None);
-        drop(rows);
-        tx.commit_batched().await?;
+        copy.transaction(async |tx| {
+            let tickets = tx
+                .submit(Commands::read_batched(list.bind(())?, options))
+                .await?;
+            {
+                let mut rows = tx.readback_batched(tickets.reads).await?;
+                assert_eq!(rows.try_next_batch().await?, Some(vec![1, 2]));
+                assert_eq!(rows.try_next_batch().await?, Some(vec![3]));
+                assert_eq!(rows.try_next_batch().await?, None);
+            }
+            Ok::<_, Box<dyn Error>>(tx.complete(()))
+        })
+        .await?;
         println!("Verified the source commit and all 3 restored rows.");
         Ok(())
     })

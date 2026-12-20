@@ -1,7 +1,9 @@
 use std::error::Error;
 
 use futures::executor::block_on;
-use vitreon::{Database, ParamLayout, Params, Pipeline, PipelineDescriptor, Schema, Table, Target};
+use vitreon::{
+    Commands, Database, ParamLayout, Params, Pipeline, PipelineDescriptor, Schema, Table, Target,
+};
 
 #[derive(Table, Params)]
 struct Stock {
@@ -31,14 +33,17 @@ fn main() -> Result<(), Box<dyn Error>> {
                 params: Stock::layout(),
             }))
             .await?;
-        let mut tx = db.begin().await?;
-        let mut commands = tx.encoder();
-        let write = commands.write(insert.bind(Stock {
-            sku: 42,
-            available: 3,
-        })?)?;
-        tx.submit(commands.finish()).await?;
-        assert_eq!(tx.commit().await?.output(write)?, 1);
+        let inserted = db
+            .transaction(async |tx| {
+                let item = insert.bind(Stock {
+                    sku: 42,
+                    available: 3,
+                })?;
+                let tickets = tx.submit(Commands::write(item)).await?;
+                Ok::<_, Box<dyn Error>>(tickets.writes.finish())
+            })
+            .await?;
+        assert_eq!(inserted.outputs, 1);
 
         // Check the available units and subtract the requested amount in one update.
         let order = Order::layout().slots();
@@ -63,23 +68,30 @@ fn main() -> Result<(), Box<dyn Error>> {
 
         for quantity in [2, 2] {
             assert!(quantity > 0);
-            let mut tx = db.begin().await?;
-            let mut commands = tx.encoder();
-            let write = commands.write(reserve.bind(Order { sku: 42, quantity })?)?;
-            tx.submit(commands.finish()).await?;
-            let updated = tx.commit().await?.output(write)?;
+            let committed = db
+                .transaction(async |tx| {
+                    let order = reserve.bind(Order { sku: 42, quantity })?;
+                    let tickets = tx.submit(Commands::write(order)).await?;
+                    Ok::<_, Box<dyn Error>>(tickets.writes.finish())
+                })
+                .await?;
+            let updated = committed.outputs;
             println!("Requested {quantity} units. Rows updated: {updated}.");
         }
 
-        let mut tx = db.begin().await?;
-        let mut commands = tx.encoder();
-        let read = commands.read(lookup.bind(())?)?;
-        tx.submit(commands.finish()).await?;
-        let mut rows = tx.readback(read).await?;
-        let remaining = rows.try_next().await?.expect("the seeded SKU");
-        assert_eq!(rows.try_next().await?, None);
-        drop(rows);
-        tx.commit().await?;
+        let remaining = db
+            .transaction(async |tx| {
+                let tickets = tx.submit(Commands::read(lookup.bind(())?)).await?;
+                let value = {
+                    let mut rows = tx.readback(tickets.reads).await?;
+                    let value = rows.try_next().await?.expect("the original SKU");
+                    assert_eq!(rows.try_next().await?, None);
+                    value
+                };
+                Ok::<_, Box<dyn Error>>(tx.complete(value))
+            })
+            .await?
+            .value;
         println!("SKU 42 remaining: {remaining}");
         Ok(())
     })
