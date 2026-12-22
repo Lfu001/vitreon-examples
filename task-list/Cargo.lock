@@ -2215,6 +2215,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "task-list"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "iced",
+ "iced_test",
+ "tempfile",
+ "vitreon",
+]
+
+[[package]]
 name = "tempfile"
 version = "3.27.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2471,17 +2482,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
-]
-
-[[package]]
-name = "vitreon-examples"
-version = "0.0.0"
-dependencies = [
- "futures",
- "iced",
- "iced_test",
- "tempfile",
- "vitreon",
 ]
 
 [[package]]

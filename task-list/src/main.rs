@@ -21,7 +21,7 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         [] => run(Target::global(NAME)?, "Global"),
         [arg] if arg == "--project" => run(Target::project(NAME)?, "Project"),
         [arg] if arg == "--temporary" => run(Target::temporary(), "Temporary"),
-        _ => Err("Usage: tasks [--project | --temporary]".into()),
+        _ => Err("Usage: task-list [--project | --temporary]".into()),
     }
 }
 

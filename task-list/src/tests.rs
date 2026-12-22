@@ -87,11 +87,7 @@ fn restart() {
     }
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap();
-    fs::write(
-        root.join("vitreon.toml"),
-        include_str!("../../../vitreon.toml"),
-    )
-    .unwrap();
+    fs::write(root.join("vitreon.toml"), include_str!("../vitreon.toml")).unwrap();
     for phase in ["create", "read"] {
         assert!(
             Command::new(env::current_exe().unwrap())

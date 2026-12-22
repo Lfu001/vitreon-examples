@@ -18,21 +18,34 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: cargo fmt --check
-      - name: Check out the private dependency
+      - name: Detect Git dependencies
+        id: dependencies
+        run: |
+          if grep -Fq 'git+ssh://git@github.com/Lfu001/vitreon.git' */Cargo.lock; then
+            echo 'mirror=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Fetch Vitreon for locked Git revisions
+        if: steps.dependencies.outputs.mirror == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Lfu001/vitreon
-          ref: 0547e1d175617075fc04c277c9f3244d42efcc06
-          path: vitreon-source
+          path: .vitreon-source
           fetch-depth: 0
-          token: ${{ secrets.VITREON_READ_TOKEN }}
+          token: ${{ secrets.VITREON_READ_TOKEN || github.token }}
           persist-credentials: false
-      - name: Fetch the locked dependencies using the local Git mirror
+      - name: Check each standalone application
+        shell: bash
         env:
           GIT_CONFIG_COUNT: '1'
-          GIT_CONFIG_KEY_0: url.file://${{ github.workspace }}/vitreon-source.insteadOf
+          GIT_CONFIG_KEY_0: url.file://${{ github.workspace }}/.vitreon-source.insteadOf
           GIT_CONFIG_VALUE_0: ssh://git@github.com/Lfu001/vitreon.git
-        run: cargo fetch --locked
-      - run: cargo clippy --frozen --all-targets -- -D warnings
-      - run: cargo test --frozen
+        run: |
+          for manifest in */Cargo.toml; do
+            (
+              cd "$(dirname "$manifest")"
+              cargo fmt --check
+              cargo fetch --locked
+              cargo clippy --frozen --all-targets -- -D warnings
+              cargo test --frozen
+            )
+          done

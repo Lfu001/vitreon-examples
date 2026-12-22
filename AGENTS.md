@@ -1,6 +1,6 @@
 # Vitreon examples
 
-Keep each program runnable from a standalone checkout with the pinned Git dependency. Preserve the public API boundary. Update the command, expected output and integration test together. Run the checks in README.md before committing.
+Keep each application in its own directory with a Cargo manifest, lockfile, toolchain and README. Test the directory in isolation. Add one entry to the root index. Use only the public Vitreon API. Run the format, Clippy and test commands in .github/workflows/ci.yml from the application directory before committing.
 
 Write maintained files and commits in English. Use the user's language in conversation. Preserve unrelated edits and inspect the staged diff for each independent commit.
 
