@@ -9,43 +9,47 @@ permissions:
   contents: read
 
 jobs:
-  examples:
+  check:
+    name: ${{ matrix.task.name }} / ${{ matrix.example }} / ${{ matrix.task.os }}
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+        example: [task-list]
+        task:
+          - { name: Format, os: ubuntu-latest }
+          - { name: Clippy, os: ubuntu-latest }
+          - { name: Test, os: ubuntu-latest }
+          - { name: Test, os: macos-latest }
+    runs-on: ${{ matrix.task.os }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.example }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Detect Git dependencies
-        id: dependencies
-        run: |
-          if grep -Fq 'git+ssh://git@github.com/Lfu001/vitreon.git' */Cargo.lock; then
-            echo 'mirror=true' >> "$GITHUB_OUTPUT"
-          fi
-      - name: Fetch Vitreon for locked Git revisions
-        if: steps.dependencies.outputs.mirror == 'true'
+      - if: matrix.task.name == 'Format'
+        run: cargo fmt --check
+
+      # Remove these two steps when the examples use the registry release.
+      - name: Check out the private Vitreon dependency
+        if: matrix.task.name != 'Format'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Lfu001/vitreon
           path: .vitreon-source
           fetch-depth: 0
-          token: ${{ secrets.VITREON_READ_TOKEN || github.token }}
+          token: ${{ secrets.VITREON_READ_TOKEN }}
           persist-credentials: false
-      - name: Check each standalone application
-        shell: bash
+      - name: Fetch locked dependencies
+        if: matrix.task.name != 'Format'
         env:
           GIT_CONFIG_COUNT: '1'
           GIT_CONFIG_KEY_0: url.file://${{ github.workspace }}/.vitreon-source.insteadOf
           GIT_CONFIG_VALUE_0: ssh://git@github.com/Lfu001/vitreon.git
-        run: |
-          for manifest in */Cargo.toml; do
-            (
-              cd "$(dirname "$manifest")"
-              cargo fmt --check
-              cargo fetch --locked
-              cargo clippy --frozen --all-targets -- -D warnings
-              cargo test --frozen
-            )
-          done
+        run: cargo fetch --locked
+
+      - if: matrix.task.name == 'Clippy'
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - if: matrix.task.name == 'Test'
+        run: cargo test --locked
