@@ -3,6 +3,7 @@ name = "task-list"
 version = "0.0.0"
 edition = "2024"
 publish = false
+license = "MIT OR Apache-2.0"
 
 [dependencies]
 futures = { version = "0.3", default-features = false, features = ["executor"] }
