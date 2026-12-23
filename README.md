@@ -6,9 +6,7 @@
 
 ## Feedback
 
-Use [GitHub Issues](https://github.com/Lfu001/vitreon-examples/issues) for bug reports and suggestions. Include the application name, operating system and steps to reproduce the problem. We currently accept feedback through issues only and do not accept external pull requests.
-
-For suspected vulnerabilities, follow the [private reporting instructions](SECURITY.md).
+Report bugs and suggest improvements through [GitHub Issues](https://github.com/Lfu001/vitreon-examples/issues). For bugs, include the application name, operating system and steps to reproduce the problem.
 
 ## License
 
