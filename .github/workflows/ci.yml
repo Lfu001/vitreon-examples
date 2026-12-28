@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: ${{ matrix.task.name }} / ${{ matrix.example }} / ${{ matrix.task.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        example: [task-list]
+        task:
+          - { name: Format, os: ubuntu-latest }
+          - { name: Clippy, os: ubuntu-latest }
+          - { name: Test, os: ubuntu-latest }
+          - { name: Test, os: macos-latest }
+    runs-on: ${{ matrix.task.os }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.example }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: matrix.task.name == 'Format'
+        run: cargo fmt --check
+
+      - if: matrix.task.name == 'Clippy'
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - if: matrix.task.name == 'Test'
+        run: cargo test --locked
