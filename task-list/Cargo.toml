@@ -7,7 +7,7 @@ license = "MIT OR Apache-2.0"
 
 [dependencies]
 futures = { version = "0.3", default-features = false, features = ["executor"] }
-vitreon = { git = "ssh://git@github.com/Lfu001/vitreon.git", rev = "0547e1d175617075fc04c277c9f3244d42efcc06" }
+vitreon = "=0.1.0-alpha.1"
 iced = { version = "0.14", default-features = false, features = ["tiny-skia", "crisp", "thread-pool", "x11", "wayland"] }
 
 [dev-dependencies]

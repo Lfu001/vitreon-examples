@@ -2456,8 +2456,9 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vitreon"
-version = "0.1.0"
-source = "git+ssh://git@github.com/Lfu001/vitreon.git?rev=0547e1d175617075fc04c277c9f3244d42efcc06#0547e1d175617075fc04c277c9f3244d42efcc06"
+version = "0.1.0-alpha.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fbeeb9ebc83ee293f42046b331d14a2cd46db1edc9b52e5e9bd6b3227f1bd394"
 dependencies = [
  "blake3",
  "futures",
@@ -2475,8 +2476,9 @@ dependencies = [
 
 [[package]]
 name = "vitreon-derive"
-version = "0.1.0"
-source = "git+ssh://git@github.com/Lfu001/vitreon.git?rev=0547e1d175617075fc04c277c9f3244d42efcc06#0547e1d175617075fc04c277c9f3244d42efcc06"
+version = "0.1.0-alpha.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3de73744ddd9795a4c03bb526bb6bb77dab1dd87fa906b7aaf7a89c8fe4fb05b"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -2486,8 +2488,9 @@ dependencies = [
 
 [[package]]
 name = "vitreon-storage"
-version = "0.1.0"
-source = "git+ssh://git@github.com/Lfu001/vitreon.git?rev=0547e1d175617075fc04c277c9f3244d42efcc06#0547e1d175617075fc04c277c9f3244d42efcc06"
+version = "0.1.0-alpha.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "af85c8213e3192f09156e860fa6aac893320548b43522ec5fe6575f48bdc3c68"
 dependencies = [
  "blake3",
  "getrandom",
